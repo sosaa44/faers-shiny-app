@@ -4,15 +4,15 @@
 install.packages(c(
   "rvest", "stringr", "data.table", "feather",
   "nanoparquet", "shiny", "ggplot2", "dplyr",
-  "shinydashboard", "DT", "plotly"
+  "shinydashboard", "DT", "plotly", "here"
 ))
 
-# Ordnerstruktur erstellen
+# Ordnerstruktur erstellen — passend zu den im Code verwendeten Pfaden
 dirs <- c(
   "code/app",
-  "data/raw",
-  "data/extracted",
-  "data/processed",
+  "raw",
+  "raw/extracted",
+  "raw/processed",
   "docs"
 )
 

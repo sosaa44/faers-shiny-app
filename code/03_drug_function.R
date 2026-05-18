@@ -53,10 +53,6 @@ get_drug_data <- function(drugname,
   ther <- load_pq("ther.parquet", THER)
   indi <- load_pq("indi.parquet", INDI)
   
-  message("DRUG cols: ", paste(names(drug), collapse = ", "))
-  message("THER cols: ", paste(names(ther), collapse = ", "))
-  message("INDI cols: ", paste(names(indi), collapse = ", "))
-  
   # ---- Schritt 1: Medikament filtern ----
   # NA-sicher: which() ignoriert NAs in str_detect()
   .pattern   <- toupper(drugname)
@@ -77,8 +73,7 @@ get_drug_data <- function(drugname,
     setnames(drug_full, drug_seq_col, "drug_seq")
   }
   use_drug_seq <- !is.na(drug_seq_col)
-  message("drug_seq in DRUG: ", ifelse(use_drug_seq, drug_seq_col, "NICHT GEFUNDEN"))
-  
+
   # ---- Schritt 2: DEMO — Alter normalisieren ----
   demo_sub <- copy(demo[primaryid %in% relevant_ids])
   
@@ -132,9 +127,6 @@ get_drug_data <- function(drugname,
     c("primaryid", "drug_seq") else "primaryid"
   indi_by <- if (use_drug_seq && "drug_seq" %in% names(indi_sub))
     c("primaryid", "drug_seq") else "primaryid"
-  
-  message("Merge THER by: ", paste(ther_by, collapse = "+"))
-  message("Merge INDI by: ", paste(indi_by, collapse = "+"))
   
   result <- drug_full |>
     merge(demo_sub, by = "primaryid",    all.x = TRUE) |>

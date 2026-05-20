@@ -1,4 +1,3 @@
-install.packages("DT")
 library(shiny)
 library(DT)
 

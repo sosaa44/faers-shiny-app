@@ -47,3 +47,6 @@ po/*~
 
 # RStudio Connect folder
 rsconnect/
+
+# FAERS Rohdaten (ZIPs, extrahierte TXTs, Parquet-Dateien)
+raw/

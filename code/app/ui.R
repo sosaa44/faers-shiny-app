@@ -1,5 +1,7 @@
+install.packages("DT")
 library(shiny)
 library(DT)
+
 
 ui <- navbarPage(
   title = "FAERS Drug Explorer",

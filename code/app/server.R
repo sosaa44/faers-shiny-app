@@ -79,7 +79,11 @@ server <- function(input, output, session) {
   output$bar_role <- renderPlot({
     df <- copy(filtered_data())
     req(nrow(df) > 0, "quarter" %in% names(df), "role_cod" %in% names(df))
-    df[, period := str_extract(quarter, "20[0-9]{2}Q[1-4]")]
+    q_col <- if ("quarter" %in% names(df)) "quarter" else if ("quarter.x" %in% names(df)) "quarter.x" else NA
+    req(!is.na(q_col))
+    q_col <- if ("quarter" %in% names(df)) "quarter" else if ("quarter.x" %in% names(df)) "quarter.x" else NA
+    req(!is.na(q_col))
+    df[, period := str_extract(get(q_col), "20[0-9]{2}Q[1-4]")]
     df <- df[!is.na(period)]
     req(nrow(df) > 0)
     df[, .N, by = .(period, role_cod)][order(period)] |>
@@ -204,8 +208,9 @@ server <- function(input, output, session) {
 
   output$line_trend <- renderPlot({
     df <- copy(drug_data()$data)
-    req(nrow(df) > 0, "quarter" %in% names(df))
-    df[, period := str_extract(quarter, "20[0-9]{2}Q[1-4]")]
+    q_col <- if ("quarter" %in% names(df)) "quarter" else if ("quarter.x" %in% names(df)) "quarter.x" else NA_character_
+    req(!is.na(q_col))
+    df[, period := str_extract(get(q_col), "20[0-9]{2}Q[1-4]")]
     trend <- df[!is.na(period), .N, by = period][order(period)]
     req(nrow(trend) > 0)
 

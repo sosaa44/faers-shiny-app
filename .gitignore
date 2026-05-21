@@ -51,3 +51,4 @@ rsconnect/
 # FAERS Rohdaten (ZIPs, extrahierte TXTs, Parquet-Dateien)
 raw/
 .DS_Store
+raw/

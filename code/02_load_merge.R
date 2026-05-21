@@ -1,15 +1,21 @@
+# Dieses Script laedt die entpackten FAERS-Dateien, bereinigt sie und
+# speichert alles als Parquet-Dateien fuer die spaeteren Auswertungen.
+
 library(data.table)
 library(stringr)
 library(here)
 library(nanoparquet)
 
+# Pfade zu den entpackten und den verarbeiteten Daten
 EXT_DIR  <- here("raw", "extracted")
 PROC_DIR <- here("raw", "processed")
 
+# Das sind die 7 Dateitypen die wir aus jedem Quartal brauchen
 TABLE_TYPES <- c("DEMO", "DRUG", "REAC", "OUTC", "RPSR", "THER", "INDI")
 
 
-# ---- Laden ----
+# Eine bestimmte Tabellenart (z.B. DEMO oder DRUG) aus allen Quartalen laden
+# und zu einer grossen Tabelle zusammenfuegen
 
 load_table <- function(type, extract_dir = EXT_DIR) {
 
@@ -20,6 +26,7 @@ load_table <- function(type, extract_dir = EXT_DIR) {
   if (length(quarter_dirs) == 0)
     stop("Keine Quartal-Ordner gefunden in: ", extract_dir)
 
+  # Jeden Quartal-Ordner durchgehen und die passende Datei einlesen
   tables <- lapply(quarter_dirs, function(qdir) {
     ascii_dir <- file.path(qdir, "ASCII")
     files     <- list.files(ascii_dir,
@@ -35,7 +42,7 @@ load_table <- function(type, extract_dir = EXT_DIR) {
     tryCatch({
       dt <- fread(files[1], sep = "$", quote = "", fill = TRUE,
                   colClasses = "character", encoding = "Latin-1")
-      # Spaltennamen konsistent in Kleinbuchstaben — wichtig fuer spaetere Schritte
+      # Spaltennamen immer in Kleinbuchstaben damit spaetere Schritte einheitlich laufen
       setnames(dt, tolower(names(dt)))
       dt[, quarter := basename(qdir)]
       dt
@@ -45,30 +52,33 @@ load_table <- function(type, extract_dir = EXT_DIR) {
     })
   })
 
+  # Alle Quartale zusammenfuegen, fehlende Spalten mit NA auffuellen
   rbindlist(Filter(Negate(is.null), tables), fill = TRUE)
 }
 
 
-# ---- Deduplizieren ----
+# Doppelte Eintraege aus der DEMO-Tabelle entfernen
+# FAERS-Regel: wenn ein Fall mehrfach gemeldet wurde, immer die neueste Version behalten
 
 deduplicate_demo <- function(demo) {
-  # FAERS-Standard: hoechste caseversion pro caseid behalten
   demo[, caseversion := as.integer(caseversion)]
   demo <- demo[order(caseid, -caseversion)]
   demo[!duplicated(caseid)]
 }
 
 
-# ---- Verarbeiten und Speichern ----
+# Alle Tabellen laden, bereinigen und als Parquet speichern
+# Parquet ist ein kompaktes Format das viel schneller zu lesen ist als CSV
 
 process_faers <- function(extract_dir = EXT_DIR, proc_dir = PROC_DIR) {
 
   if (!dir.exists(proc_dir)) dir.create(proc_dir, recursive = TRUE)
 
+  # Zuerst DEMO laden weil wir daraus die gueltigen Fall-IDs ziehen
   message("=== Lade DEMO ===")
   demo <- load_table("DEMO", extract_dir)
 
-  if (nrow(demo) == 0) stop("DEMO-Tabelle ist leer — Extraktion pruefen.")
+  if (nrow(demo) == 0) stop("DEMO-Tabelle ist leer - Extraktion pruefen.")
 
   demo      <- deduplicate_demo(demo)
   valid_ids <- demo$primaryid
@@ -77,15 +87,17 @@ process_faers <- function(extract_dir = EXT_DIR, proc_dir = PROC_DIR) {
   write_parquet(demo, file.path(proc_dir, "demo.parquet"))
   message("DEMO gespeichert: ", nrow(demo), " Zeilen")
 
+  # Alle anderen Tabellen laden und auf die gueltigen IDs einschraenken
   for (type in setdiff(TABLE_TYPES, "DEMO")) {
     message("=== Lade ", type, " ===")
     dt <- load_table(type, extract_dir)
 
     if (nrow(dt) == 0) {
-      message(type, ": keine Daten — uebersprungen")
+      message(type, ": keine Daten - uebersprungen")
       next
     }
 
+    # Nur Eintraege behalten die zu einem gueltigen DEMO-Fall gehoeren
     dt <- dt[primaryid %in% valid_ids]
     write_parquet(dt, file.path(proc_dir, paste0(tolower(type), ".parquet")))
     message(type, " gespeichert: ", nrow(dt), " Zeilen")
@@ -95,6 +107,6 @@ process_faers <- function(extract_dir = EXT_DIR, proc_dir = PROC_DIR) {
 }
 
 
-# ---- Ausfuehren ----
-# Manuell in der Console aufrufen, nachdem die ZIPs entpackt sind:
+# Ausfuehren
+# Erst ausfuehren nachdem extract_faers() erfolgreich durchgelaufen ist:
 # process_faers()

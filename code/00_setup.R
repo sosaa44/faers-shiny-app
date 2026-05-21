@@ -1,13 +1,15 @@
-# Dieses Script einmal am Anfang ausfuehren um alles einzurichten
+# Dieses Script nur einmal am Anfang ausfuehren um alles vorzubereiten.
+# Es installiert die benoetigten Pakete und legt die Ordnerstruktur an.
 
-# Pakete installieren
+# Alle Pakete installieren die das Projekt braucht
 install.packages(c(
   "rvest", "stringr", "data.table", "feather",
   "nanoparquet", "shiny", "ggplot2", "dplyr",
   "shinydashboard", "DT", "plotly", "here"
 ))
 
-# Ordnerstruktur erstellen — passend zu den im Code verwendeten Pfaden
+# Ordner anlegen die spaeter im Code verwendet werden
+# Falls ein Ordner schon existiert passiert nichts
 dirs <- c(
   "code/app",
   "raw",

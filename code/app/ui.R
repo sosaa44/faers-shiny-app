@@ -1,7 +1,10 @@
+# Benutzeroberflaeche der Shiny-App
+# Hier wird das Layout festgelegt: Sidebar mit Filtern links, Tabs mit Grafiken rechts
+
 library(shiny)
 library(DT)
 
-# Hilfsfunktion: Plot + Download-Button zusammen
+# Kleine Hilfsfunktion damit wir Plot + Download-Button nicht staendig wiederholen muessen
 plot_with_dl <- function(plot_id, dl_id, height = "300px") {
   tagList(
     plotOutput(plot_id, height = height),
@@ -15,7 +18,7 @@ ui <- fluidPage(
   titlePanel("FAERS Drug Explorer"),
 
   sidebarLayout(
-    # ---- Sidebar (sichtbar auf allen Tabs) ----
+    # Sidebar mit allen Filtern - gilt fuer alle Tabs gleichzeitig
     sidebarPanel(
       width = 3,
       h4("Filter"),
@@ -27,10 +30,10 @@ ui <- fluidPage(
       selectInput("sex", "Geschlecht:",
                   choices = c("Alle", "M", "F", "UNK")),
       checkboxGroupInput("role_cod", "Rolle des Medikaments:",
-                         choices  = c("PS (primär verdächtig)"   = "PS",
-                                      "SS (sekundär verdächtig)" = "SS",
-                                      "C (begleitend)"           = "C",
-                                      "I (interagierend)"        = "I"),
+                         choices  = c("PS (primaer verdaechtig)"   = "PS",
+                                      "SS (sekundaer verdaechtig)" = "SS",
+                                      "C (begleitend)"             = "C",
+                                      "I (interagierend)"          = "I"),
                          selected = c("PS", "SS", "C", "I")),
       actionButton("go", "Analyse starten",
                    class = "btn-primary", style = "width:100%"),
@@ -38,14 +41,14 @@ ui <- fluidPage(
       textOutput("missing_info")
     ),
 
-    # ---- Hauptbereich mit Tabs ----
+    # Hauptbereich mit vier Tabs
     mainPanel(
       width = 9,
       tabsetPanel(
         id = "tabs",
 
-        # ---- Tab 1: Übersicht ----
-        tabPanel("Übersicht",
+        # Tab 1: Allgemeine Uebersicht ueber das Medikament
+        tabPanel("Uebersicht",
           br(),
           fluidRow(
             column(6, plot_with_dl("bar_role",    "dl_bar_role")),
@@ -59,7 +62,7 @@ ui <- fluidPage(
           )
         ),
 
-        # ---- Tab 2: Reaktionen & Indikationen ----
+        # Tab 2: Haeufigste Reaktionen und Indikationen
         tabPanel("Reaktionen & Indikationen",
           br(),
           fluidRow(
@@ -71,7 +74,7 @@ ui <- fluidPage(
           )
         ),
 
-        # ---- Tab 3: Trends ----
+        # Tab 3: Zeitlicher Verlauf der Meldungen
         tabPanel("Trends",
           br(),
           fluidRow(
@@ -79,30 +82,30 @@ ui <- fluidPage(
           )
         ),
 
-        # ---- Tab 4: Benutzeranleitung ----
+        # Tab 4: Erklaerung wie die App funktioniert
         tabPanel("Benutzeranleitung",
           br(),
           fluidRow(
             column(10, offset = 1,
               h3("Wie benutze ich FAERS Drug Explorer?"),
 
-              h4("1. Medikament auswählen"),
+              h4("1. Medikament auswaehlen"),
               p("Tippe den Namen (oder einen Teil davon) ins Suchfeld.
-                Die Suche ist case-insensitiv — 'aspirin' findet z.B. auch 'ASPIRIN COMPLEX'."),
+                Die Suche ist case-insensitiv - 'aspirin' findet z.B. auch 'ASPIRIN COMPLEX'."),
 
               h4("2. Filter setzen"),
               tags$ul(
                 tags$li(tags$b("Altersbereich:"),
-                        " Schränkt die Auswertung auf Patienten in diesem Alter ein."),
+                        " Schraenkt die Auswertung auf Patienten in diesem Alter ein."),
                 tags$li(tags$b("Geschlecht:"),
-                        " M = männlich, F = weiblich, UNK = unbekannt."),
+                        " M = maennlich, F = weiblich, UNK = unbekannt."),
                 tags$li(tags$b("Rolle des Medikaments:"),
-                        " PS = primär verdächtig, SS = sekundär verdächtig,
+                        " PS = primaer verdaechtig, SS = sekundaer verdaechtig,
                           C = begleitend, I = interagierend.")
               ),
 
               h4("3. Analyse starten"),
-              p("Klicke auf 'Analyse starten'. Die Sidebar-Filter gelten für alle Tabs —
+              p("Klicke auf 'Analyse starten'. Die Sidebar-Filter gelten fuer alle Tabs -
                 Reaktionen, Indikationen und Trends werden alle nach denselben Kriterien
                 gefiltert."),
 
@@ -111,24 +114,24 @@ ui <- fluidPage(
                 tags$li(tags$b("Meldungen nach Quartal & Rolle:"),
                         " Zeitliche Entwicklung, aufgeteilt nach Rolle des Medikaments."),
                 tags$li(tags$b("Outcome-Verteilung:"),
-                        " Häufigkeit der Outcomes (DE = Tod, HO = Hospitalisierung,
+                        " Haeufigkeit der Outcomes (DE = Tod, HO = Hospitalisierung,
                           LT = lebensbedrohlich, DS = Behinderung,
                           CA = kongenitale Anomalie, RI = andere schwerwiegende Reaktion,
                           OT = sonstiges)."),
-                tags$li(tags$b("Therapielänge:"),
+                tags$li(tags$b("Therapielaenge:"),
                         " Wie viele Tage wurde das Medikament verabreicht?"),
                 tags$li(tags$b("Co-Medikamente:"),
-                        " Top-20 Begleitmedikamente sortiert nach Häufigkeit."),
+                        " Top-20 Begleitmedikamente sortiert nach Haeufigkeit."),
                 tags$li(tags$b("Top-10-Reaktionen:"),
-                        " Häufigste Nebenwirkungen aus den gefilterten Meldungen."),
+                        " Haeufigste Nebenwirkungen aus den gefilterten Meldungen."),
                 tags$li(tags$b("Top-10-Indikationen:"),
-                        " Häufigste Anwendungsgebiete aus den gefilterten Meldungen."),
+                        " Haeufigste Anwendungsgebiete aus den gefilterten Meldungen."),
                 tags$li(tags$b("Altersverteilung (eigene Statistik 1):"),
                         " Boxplot der Altersverteilung bei den Top-5-Reaktionen.
-                          Zeigt ob bestimmte Nebenwirkungen eher jüngere oder ältere
+                          Zeigt ob bestimmte Nebenwirkungen eher juengere oder aeltere
                           Patienten betreffen."),
                 tags$li(tags$b("Zeitlicher Trend (eigene Statistik 2):"),
-                        " Anzahl Meldungen pro Quartal — wird das Medikament häufiger
+                        " Anzahl Meldungen pro Quartal - wird das Medikament haeufiger
                           oder seltener gemeldet?")
               ),
 
@@ -137,7 +140,7 @@ ui <- fluidPage(
                 als PNG-Datei."),
 
               h4("Datenquelle"),
-              p("FDA Adverse Event Reporting System (FAERS) — ASCII-Daten ab 2024,
+              p("FDA Adverse Event Reporting System (FAERS) - ASCII-Daten ab 2024,
                 heruntergeladen von der FDA-Webseite.")
             )
           )

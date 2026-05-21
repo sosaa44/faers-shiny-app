@@ -1,3 +1,6 @@
+# Server-Logik der Shiny-App
+# Hier passiert die eigentliche Arbeit: Daten laden, filtern und Grafiken erzeugen
+
 library(shiny)
 library(data.table)
 library(ggplot2)
@@ -8,7 +11,7 @@ library(DT)
 
 server <- function(input, output, session) {
 
-  # ---- Daten einmalig beim App-Start laden ----
+  # Alle Parquet-Dateien einmal beim App-Start laden, nicht bei jeder Suche neu
   PROC_DIR <- here("raw", "processed")
 
   DRUG <- as.data.table(read_parquet(file.path(PROC_DIR, "drug.parquet")))
@@ -18,13 +21,14 @@ server <- function(input, output, session) {
   THER <- as.data.table(read_parquet(file.path(PROC_DIR, "ther.parquet")))
   INDI <- as.data.table(read_parquet(file.path(PROC_DIR, "indi.parquet")))
 
-  # Dropdown server-side befüllen (performant bei grossen Listen)
+  # Dropdown mit allen Medikamentennamen befuellen
+  # server = TRUE bedeutet die Liste wird erst bei Bedarf geladen, nicht alles auf einmal
   drug_choices <- sort(unique(DRUG$drugname))
   updateSelectizeInput(session, "drug", choices = drug_choices, server = TRUE)
 
 
-  # ---- Reaktive Datentransformation ----
-
+  # Wenn der Nutzer auf "Analyse starten" klickt, get_drug_data() aufrufen
+  # eventReactive sorgt dafuer dass das nur bei Klick passiert, nicht automatisch
   drug_data <- eventReactive(input$go, ignoreInit = TRUE, {
     req(input$drug, nzchar(trimws(input$drug)))
     withProgress(message = "Daten werden geladen ...", value = 0.5, {
@@ -34,6 +38,7 @@ server <- function(input, output, session) {
     })
   })
 
+  # Die geladenen Daten nochmal nach den Sidebar-Filtern einschraenken
   filtered_data <- reactive({
     df <- drug_data()$data
 
@@ -54,32 +59,32 @@ server <- function(input, output, session) {
       df <- df[role_cod %in% input$role_cod]
 
     validate(
-      need(nrow(df) > 0, "Keine Daten für die gewählten Filter. Bitte Filter anpassen.")
+      need(nrow(df) > 0, "Keine Daten fuer die gewaehlten Filter. Bitte Filter anpassen.")
     )
 
     df
   })
 
-  # Hilfsfunktion: quarter-Spalte finden
+  # Hilfsfunktion: quarter-Spalte finden (der Name aendert sich nach dem Merge manchmal)
   get_quarter_col <- function(df) {
     if ("quarter"   %in% names(df)) return("quarter")
     if ("quarter.x" %in% names(df)) return("quarter.x")
     NA_character_
   }
 
-  # REAC gefiltert auf die verbleibenden Fälle
+  # Reaktionen auf die gefilterten Faelle einschraenken
   filtered_reac <- reactive({
     ids <- unique(filtered_data()$primaryid)
     REAC[primaryid %in% ids]
   })
 
-  # Top-10-Reaktionen aus gefilterten Daten
+  # Top-10-Reaktionen neu berechnen nach dem Filtern
   top_reactions_filtered <- reactive({
     ids <- unique(filtered_data()$primaryid)
     REAC[primaryid %in% ids][, .N, by = pt][order(-N)][seq_len(min(10, .N))]
   })
 
-  # Dateiname-Hilfsfunktion für Downloads
+  # Hilfsfunktionen fuer die Download-Buttons unter den Grafiken
   dl_name <- function(suffix) {
     function() paste0(gsub("[^A-Za-z0-9]", "_", input$drug), "_", suffix, ".png")
   }
@@ -88,21 +93,19 @@ server <- function(input, output, session) {
   }
 
 
-  # ---- Fehlende Werte ----
-
+  # Fehlende Werte anzeigen damit der Nutzer weiss wie vollstaendig die Daten sind
   output$missing_info <- renderText({
     df <- filtered_data()
     n_age <- if ("age" %in% names(df)) sum(is.na(df$age)) else NA
     n_sex <- if ("sex" %in% names(df)) sum(is.na(df$sex)) else NA
     n_dur <- if ("dur" %in% names(df)) sum(is.na(df$dur)) else NA
-    paste0("Fehlende Werte — Alter: ", n_age,
+    paste0("Fehlende Werte - Alter: ", n_age,
            " | Geschlecht: ", n_sex,
            " | Therapiedauer: ", n_dur)
   })
 
 
-  # ---- Plot 1: Meldungen nach Quartal & Rolle ----
-
+  # Plot 1: Wie viele Meldungen gibt es pro Quartal, aufgeteilt nach Rolle?
   plot_bar_role <- reactive({
     df <- copy(filtered_data())
     req(nrow(df) > 0, "role_cod" %in% names(df))
@@ -126,8 +129,7 @@ server <- function(input, output, session) {
                                         content  = dl_save(plot_bar_role))
 
 
-  # ---- Plot 2: Outcome-Verteilung ----
-
+  # Plot 2: Welche Outcomes kommen am haeufigsten vor?
   plot_bar_outcome <- reactive({
     fd <- filtered_data()
     req("outc_cod" %in% names(fd))
@@ -145,8 +147,7 @@ server <- function(input, output, session) {
                                            content  = dl_save(plot_bar_outcome))
 
 
-  # ---- Plot 3: Therapielänge ----
-
+  # Plot 3: Wie lange wurde das Medikament eingenommen?
   plot_hist_therapy <- reactive({
     fd <- filtered_data()
     req("dur" %in% names(fd))
@@ -154,7 +155,7 @@ server <- function(input, output, session) {
     validate(need(nrow(df) > 0, "Keine Therapiedauer-Daten vorhanden."))
     ggplot(df, aes(x = as.numeric(dur))) +
       geom_histogram(bins = 30, fill = "#2196F3", color = "white") +
-      labs(title = "Therapielänge (Tage)", x = "Tage", y = "Anzahl") +
+      labs(title = "Therapielaenge (Tage)", x = "Tage", y = "Anzahl") +
       theme_minimal()
   })
 
@@ -163,13 +164,13 @@ server <- function(input, output, session) {
                                             content  = dl_save(plot_hist_therapy))
 
 
-  # ---- Tabelle: Co-Medikamente (Top 20 gesamt, nach Anzahl sortiert) ----
-
+  # Tabelle: Welche anderen Medikamente wurden zusammen eingenommen? (Top 20)
   output$tbl_comed <- DT::renderDataTable({
     fd <- filtered_data()
     req("drugname" %in% names(fd), "role_cod" %in% names(fd))
 
-    .pat    <- toupper(input$drug)
+    # Das gesuchte Medikament selbst aus der Liste rausfiltern
+    .pat     <- toupper(input$drug)
     keep_idx <- which(!str_detect(toupper(fd$drugname), fixed(.pat)))
     co <- fd[keep_idx][!is.na(role_cod) & !is.na(drugname)]
     validate(need(nrow(co) > 0, "Keine Co-Medikamente gefunden."))
@@ -180,11 +181,10 @@ server <- function(input, output, session) {
   }, options = list(pageLength = 10, dom = "tp"), rownames = FALSE)
 
 
-  # ---- Plot 4: Top-10-Reaktionen (gefiltert) ----
-
+  # Plot 4: Die 10 haeufigsten Nebenwirkungen aus den gefilterten Daten
   plot_top_reactions <- reactive({
     tr <- top_reactions_filtered()
-    validate(need(nrow(tr) > 0, "Keine Reaktionsdaten für die gewählten Filter."))
+    validate(need(nrow(tr) > 0, "Keine Reaktionsdaten fuer die gewaehlten Filter."))
     ggplot(tr, aes(x = reorder(pt, N), y = N)) +
       geom_col(fill = "#E91E63") +
       coord_flip() +
@@ -197,8 +197,7 @@ server <- function(input, output, session) {
                                              content  = dl_save(plot_top_reactions))
 
 
-  # ---- Plot 5: Top-10-Indikationen ----
-
+  # Plot 5: Wofuer wurde das Medikament am haeufigsten verschrieben?
   plot_top_indications <- reactive({
     fd <- filtered_data()
     req("indi_pt" %in% names(fd))
@@ -216,7 +215,8 @@ server <- function(input, output, session) {
                                                content  = dl_save(plot_top_indications))
 
 
-  # ---- Plot 6 (eigene Statistik 1): Altersverteilung pro Top-5-Reaktion ----
+  # Plot 6 (eigene Statistik 1): Sind bestimmte Nebenwirkungen eher bei aelteren
+  # oder juengeren Patienten? Boxplot der Altersverteilung fuer die Top-5-Reaktionen
 
   plot_boxplot_age <- reactive({
     fd <- filtered_data()
@@ -224,7 +224,7 @@ server <- function(input, output, session) {
 
     demo_sub  <- unique(fd[, .(primaryid, age)])
     reac_demo <- merge(filtered_reac(), demo_sub, by = "primaryid")
-    validate(need(nrow(reac_demo) > 0, "Keine Altersdaten für die gewählten Filter."))
+    validate(need(nrow(reac_demo) > 0, "Keine Altersdaten fuer die gewaehlten Filter."))
 
     top5    <- reac_demo[, .N, by = pt][order(-N)][seq_len(min(5, .N))]$pt
     plot_df <- reac_demo[pt %in% top5 & !is.na(age)]
@@ -244,7 +244,8 @@ server <- function(input, output, session) {
                                            content  = dl_save(plot_boxplot_age, w = 10, h = 7))
 
 
-  # ---- Plot 7 (eigene Statistik 2): Zeitlicher Trend (gefiltert) ----
+  # Plot 7 (eigene Statistik 2): Wird das Medikament ueber die Zeit haeufiger
+  # oder seltener gemeldet?
 
   plot_line_trend <- reactive({
     df <- copy(filtered_data())
@@ -256,7 +257,7 @@ server <- function(input, output, session) {
     ggplot(trend, aes(x = period, y = N, group = 1)) +
       geom_line(color = "#9C27B0", linewidth = 1) +
       geom_point(color = "#9C27B0", size = 2.5) +
-      labs(title = paste0("Meldungen pro Quartal — ", input$drug),
+      labs(title = paste0("Meldungen pro Quartal - ", input$drug),
            x = "Quartal", y = "Anzahl Meldungen") +
       theme_minimal() +
       theme(axis.text.x = element_text(angle = 45, hjust = 1))
